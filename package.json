@@ -1,0 +1,22 @@
+{
+  "name": "sentinel112",
+  "version": "1.0.0",
+  "description": "Emergency call assessment simulation by Team ImpactX",
+  "scripts": {
+    "test": "node --test assessment.test.mjs",
+    "build": "node build.mjs",
+    "start": "npm run build && uv run --no-project --python 3.12 --with-requirements requirements-audio.txt python -m uvicorn server:app --host 127.0.0.1 --port 8012"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}

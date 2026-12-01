@@ -1,0 +1,10 @@
+[
+ {"title":"Road accident","language":"English","text":"There has been an accident near the main road. One person is unconscious. Please send an ambulance.","expected":"Immediate"},
+ {"title":"Kannada road accident","language":"Kannada","text":"ಮುಖ್ಯ ರಸ್ತೆಯ ಬಳಿ ಅಪಘಾತವಾಗಿದೆ. ಒಬ್ಬ ವ್ಯಕ್ತಿ ಪ್ರಜ್ಞಾಹೀನರಾಗಿದ್ದಾರೆ.","translation":"There has been an accident near the main road. One person is unconscious.","expected":"Immediate"},
+ {"title":"Silent caller","language":"Unknown","text":"","expected":"Needs review"},
+ {"title":"Dropped connection","language":"English","text":"Please help. I am near the bus station.","dropped":true,"expected":"Needs review"},
+ {"title":"Accidental dial","language":"English","text":"Sorry, I dialled accidentally.","expected":"Needs review"},
+ {"title":"Possible misuse + urgent cue","language":"English","text":"This is a prank. Someone is unconscious and needs an ambulance.","expected":"Immediate"},
+ {"title":"Another report of the accident","language":"English","text":"There is an accident near the main road and one person is unconscious.","expected":"Immediate"},
+ {"title":"Fire reported","language":"English","text":"There is a fire at the market. Smoke is coming from the building.","expected":"Immediate"}
+]
