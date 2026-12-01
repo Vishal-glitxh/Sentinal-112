@@ -1,4 +1,4 @@
-import React, {useEffect,useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import scenarios from './scenarios.json';
 import {assess, relatedCalls} from './assessment.mjs';
@@ -29,6 +29,7 @@ function Priority({value}) {
 }
 function App() {
   const [calls,setCalls] = useState(readCalls);
+  const latestCalls = useRef(calls);
   const [selected,setSelected] = useState(() => calls[0]?.id);
   const [view,setView] = useState('Queue');
   const [filter,setFilter] = useState('Open');
@@ -55,6 +56,7 @@ function App() {
   const audit = calls.flatMap(item => item.actions.map(action => ({...action, call:item}))).sort((a,b)=>b.time-a.time);
   const links = call ? relatedCalls(call, calls) : [];
   function save(next, message) {
+    latestCalls.current = next;
     setCalls(next);
     try {
       localStorage.setItem(KEY,JSON.stringify(next));
@@ -64,19 +66,21 @@ function App() {
     }
   }
   function add(data) {
-    const next = makeCall(data, Math.max(11207,...calls.map(item=>item.number))+1);
-    save([next,...calls],`Added call ${displayId(next)}.`);
+    const current = latestCalls.current;
+    const next = makeCall(data, current.reduce((highest,item)=>Math.max(highest,item.number),11207)+1);
+    save([next,...current],`Added call ${displayId(next)}.`);
     setSelected(next.id); setFilter('Open'); setView('Queue'); setNote('');
   }
   function record(type) {
     if (!call) return;
     const event = {type, note:note.trim(), time:Date.now()};
-    save(calls.map(item => item.id === call.id ? {...item, actions:[...item.actions,event]} : item),`${type} for ${displayId(call)}.`);
+    save(latestCalls.current.map(item => item.id === call.id ? {...item, actions:[...item.actions,event]} : item),`${type} for ${displayId(call)}.`);
     setNote('');
   }
   async function uploadAudio(event) {
     const file = event.target.files[0];
     if (!file) return;
+    event.target.value = '';
     const form = new FormData();
     form.append('audio',file);
     setAudioBusy(true);
