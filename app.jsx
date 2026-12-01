@@ -42,11 +42,62 @@ function App() {
   const [note,setNote] = useState('');
   const [audioAvailable,setAudioAvailable] = useState(false);
   const [audioBusy,setAudioBusy] = useState(false);
+  const [audioLanguage,setAudioLanguage] = useState('');
+  const [audioDraft,setAudioDraft] = useState(null);
+  const [mode,setMode] = useState(location.protocol === 'file:' ? 'offline' : 'loading');
+  const [connected,setConnected] = useState(false);
+  const [receivedQueue,setReceivedQueue] = useState(false);
+  const revision = useRef(-1);
+  function receiveQueue(state) {
+    if (state.revision <= revision.current) return;
+    revision.current = state.revision;
+    latestCalls.current = state.calls;
+    setCalls(state.calls);
+    setReceivedQueue(true);
+  }
   useEffect(() => {
-    if (!['localhost','127.0.0.1'].includes(location.hostname)) return;
-    fetch('/api/capabilities').then(response => response.json())
-      .then(result => setAudioAvailable(result.audio === true)).catch(() => {});
+    if (location.protocol === 'file:') return;
+    fetch('/api/capabilities').then(response => {
+      if (!response.ok) throw new Error('No local service available.');
+      return response.json();
+    }).then(result => {
+      setAudioAvailable(result.audio === true);
+      setMode(result.persistentQueue ? 'shared' : 'offline');
+    }).catch(() => setMode('offline'));
   }, []);
+  useEffect(() => {
+    if (mode !== 'shared') return;
+    let socket, retry, cancelled = false;
+    const connect = () => {
+      const url = new URL('/api/queue', location.href);
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(url);
+      socket.onmessage = event => {
+        receiveQueue(JSON.parse(event.data));
+        setConnected(true);
+      };
+      socket.onclose = () => {
+        if (cancelled) return;
+        setConnected(false);
+        retry = setTimeout(connect, 1500);
+      };
+    };
+    connect();
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+      socket?.close();
+    };
+  }, [mode]);
+
+  async function sharedRequest(path, payload) {
+    const response = await fetch(path, payload === undefined ? undefined : {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'The shared queue rejected the request.');
+    return result;
+  }
 
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   const open = calls.filter(call => call.actions.at(-1)?.type !== 'Review completed');
@@ -65,17 +116,41 @@ function App() {
       setNotice(message + ' Browser storage is unavailable for this session.');
     }
   }
-  function add(data) {
-    const current = latestCalls.current;
-    const next = makeCall(data, current.reduce((highest,item)=>Math.max(highest,item.number),11207)+1);
-    save([next,...current],`Added call ${displayId(next)}.`);
-    setSelected(next.id); setFilter('Open'); setView('Queue'); setNote('');
+  async function add(data) {
+    let id;
+    if (mode === 'shared') {
+      try {
+        ({id} = await sharedRequest('/api/calls', data));
+        setNotice(`Added call #${id}.`);
+      } catch (error) {
+        setNotice(error.message);
+        return false;
+      }
+    } else {
+      const current = latestCalls.current;
+      const next = makeCall(data, current.reduce((highest,item)=>Math.max(highest,item.number),11207)+1);
+      save([next,...current],`Added call ${displayId(next)}.`);
+      id = next.id;
+    }
+    setSelected(id); setFilter('Open'); setView('Queue'); setNote('');
+    return true;
   }
-  function record(type) {
+  async function record(type) {
     if (!call) return;
     const event = {type, note:note.trim(), time:Date.now()};
-    save(latestCalls.current.map(item => item.id === call.id ? {...item, actions:[...item.actions,event]} : item),`${type} for ${displayId(call)}.`);
-    setNote('');
+    const message = `${type} for ${displayId(call)}.`;
+    if (mode === 'shared') {
+      try {
+        await sharedRequest(`/api/calls/${call.number}/actions`, event);
+        setNotice(message);
+      } catch (error) {
+        setNotice(error.message);
+        return;
+      }
+    } else {
+      save(latestCalls.current.map(item => item.id === call.id ? {...item, actions:[...item.actions,event]} : item),message);
+    }
+    setNote(previous => previous.trim() === event.note ? '' : previous);
   }
   async function uploadAudio(event) {
     const file = event.target.files[0];
@@ -83,14 +158,21 @@ function App() {
     event.target.value = '';
     const form = new FormData();
     form.append('audio',file);
+    if (audioLanguage) form.append('language',audioLanguage);
     setAudioBusy(true);
     setNotice('Transcribing audio. The first run may need to download the local model.');
     try {
       const response = await fetch('/api/transcribe',{method:'POST',body:form});
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Transcription failed.');
-      add({title:'Uploaded simulated call',language:data.language,text:data.original,translation:data.translation,generatedTranslation:true,dropped});
-      setCustom(false); setDropped(false); setTranscript('');
+      if (data.language !== 'en' && data.original) {
+        setAudioDraft(data);
+        setTranscript(data.translation);
+        setNotice('Check and edit the English translation before assessing this call.');
+      } else {
+        const added = await add({title:'Uploaded simulated call',language:data.language,text:data.original,dropped});
+        if (added) {setCustom(false); setDropped(false); setTranscript(''); setAudioDraft(null);}
+      }
     } catch(error) {
       setNotice(error.message + ' You can enter a simulated transcript instead.');
     } finally {
@@ -107,6 +189,9 @@ function App() {
       recognition.start(); setListening(true);
     } catch {setNotice('Microphone could not start. Enter a simulated transcript instead.');}
   }
+  if (mode === 'loading' || (mode === 'shared' && !receivedQueue)) {
+    return <main><p role="status">{mode === 'loading' ? 'Loading Sentinel112…' : 'Connecting to the shared queue…'}</p></main>;
+  }
   return <>
     <header className="top"><div className="top-inner">
       <div className="brand"><Shield/><div><strong>Sentinel112</strong><span>Team ImpactX</span></div></div>
@@ -114,14 +199,14 @@ function App() {
       <span className="simulation"><i/> Simulation</span>
     </div></header>
     <main>
-      <div className="heading"><div><h1>{view==='Queue'?'Emergency call queue':view}</h1><p>{view==='Queue'?'Review call evidence and record the next operator action.':view==='Audit log'?'Operator actions recorded in this browser.':'Rule-based assessment checked against eight predefined scenarios.'}</p></div>
+      <div className="heading"><div><h1>{view==='Queue'?'Emergency call queue':view}</h1><p>{view==='Queue'?'Review call evidence and record the next operator action.':view==='Audit log'?(mode === 'shared' ? 'Operator actions stored in the shared audit log.' : 'Operator actions recorded in this browser.'):'Rule-based assessment checked against eight predefined scenarios.'}</p></div>
         {view==='Queue' && <button className="primary" onClick={()=>{setCustom(!custom);setNotice('');}} aria-expanded={custom}>{custom?'Close input':'+ Custom call'}</button>}
       </div>
-      <div className="notice" role="status">{notice}</div>
+      <div className="notice" role="status">{mode === 'shared' && !connected ? 'Reconnecting to the shared queue. Updates may be delayed. ' : ''}{notice}</div>
       {view==='Queue' && <>
         <div className="stats">{[['Open calls',open.length],['Immediate',open.filter(c=>c.assessment.urgency==='Immediate').length],['Needs review',open.filter(c=>c.assessment.urgency==='Needs review').length],['Completed',calls.length-open.length]].map(([label,total])=><div key={label}><span>{label}</span><strong>{total}</strong></div>)}</div>
         <section className="simbar" aria-label="Call simulator"><div><strong>Call simulator</strong><span>Load a fictional scenario to demonstrate triage.</span></div><select aria-label="Scenario" value={scenario} onChange={event=>setScenario(Number(event.target.value))}>{scenarios.map((s,i)=><option key={s.title} value={i}>{s.title}</option>)}</select><button className="primary" onClick={()=>add(scenarios[scenario])}>Run scenario</button></section>
-        {custom && <form className="custom panel" onSubmit={event=>{event.preventDefault();add({title:'Custom simulated call',language:'English',text:transcript.trim(),dropped});setTranscript('');setDropped(false);setCustom(false);}}><label htmlFor="transcript">Simulated English transcript</label><textarea id="transcript" value={transcript} onChange={event=>setTranscript(event.target.value)} maxLength={6000} placeholder="Leave blank to simulate a silent call."/><div className="flex"><label className="check"><input type="checkbox" checked={dropped} onChange={event=>setDropped(event.target.checked)}/> Connection dropped</label>{Speech&&<button type="button" disabled={listening} onClick={listen}>{listening?'Listening…':'Transcribe with microphone'}</button>}<button className="primary" disabled={audioBusy || listening}>Assess call</button></div>{audioAvailable&&<div className="audio-upload"><label htmlFor="audio">Or upload a synthetic or consented audio clip</label><input id="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" onChange={uploadAudio} disabled={audioBusy || listening}/></div>}</form>}
+        {custom && <form className="custom panel" onSubmit={async event=>{event.preventDefault();const data = audioDraft ? {title:'Uploaded simulated call',language:audioDraft.language,text:audioDraft.original,translation:transcript.trim(),generatedTranslation:transcript.trim()===audioDraft.translation,dropped} : {title:'Custom simulated call',language:'English',text:transcript.trim(),dropped}; if(await add(data)){setTranscript('');setDropped(false);setCustom(false);setAudioDraft(null);}}}>{audioDraft&&<p className="translation"><strong>Original audio transcript</strong><br/>{audioDraft.original}</p>}<label htmlFor="transcript">{audioDraft?'Review English translation':'Simulated English transcript'}</label><textarea id="transcript" value={transcript} onChange={event=>setTranscript(event.target.value)} maxLength={audioDraft?30000:6000} required={Boolean(audioDraft)} placeholder="Leave blank to simulate a silent call."/><div className="flex"><label className="check"><input type="checkbox" checked={dropped} onChange={event=>setDropped(event.target.checked)}/> Connection dropped</label>{Speech&&!audioDraft&&<button type="button" disabled={listening} onClick={listen}>{listening?'Listening…':'Transcribe with microphone'}</button>}<button className="primary" disabled={audioBusy || listening}>Assess call</button></div>{audioAvailable&&<div className="audio-upload"><label htmlFor="audio-language">Audio language</label><select id="audio-language" value={audioLanguage} onChange={event=>setAudioLanguage(event.target.value)} disabled={audioBusy || listening}><option value="">Auto-detect</option><option value="kn">Kannada</option><option value="hi">Hindi</option><option value="mr">Marathi</option><option value="en">English</option></select><label htmlFor="audio">Or upload a synthetic or consented audio clip</label><input id="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" onChange={uploadAudio} disabled={audioBusy || listening}/></div>}</form>}
         <div className="desk">
           <aside className="panel calls"><div className="panel-head"><h2>Calls</h2><select aria-label="Filter calls" value={filter} onChange={event=>{setFilter(event.target.value);setNote('');}}>{['Open','All','Completed'].map(item=><option key={item}>{item}</option>)}</select></div>
             {queue.length===0?<p className="empty">No {filter.toLowerCase()} calls.</p>:queue.map(item=><button className="call-row" key={item.id} aria-pressed={item.id===call?.id} onClick={()=>{setSelected(item.id);setNote('');}}><span className="row-meta"><span>{displayId(item)}</span><time>{clock(item.time)}</time></span><strong>{item.title}</strong><Priority value={item.assessment.urgency}/></button>)}
@@ -131,7 +216,7 @@ function App() {
             <div className="panel-head detail-head"><div><span className="meta">CALL {displayId(call)} · {call.language}</span><h2>{call.title}</h2></div><Priority value={call.assessment.urgency}/></div>
             <div className="detail-body">
               <h3>Call transcript</h3><blockquote>{call.text || 'No speech captured.'}</blockquote>
-              {call.translation&&<p className="translation"><strong>{call.generatedTranslation ? 'Machine-generated English translation' : 'Scripted English translation'}</strong><br/>{call.translation}</p>}
+              {call.translation&&<p className="translation"><strong>{call.generatedTranslation ? 'Machine-generated English translation (operator reviewed)' : call.title === 'Uploaded simulated call' ? 'Operator-edited English translation' : 'Scripted English translation'}</strong><br/>{call.translation}</p>}
               <div className="details-grid"><div><span>Suggested service</span><strong>{call.assessment.service}</strong></div><div><span>Reported location</span><strong>{call.assessment.location||'Unavailable'}</strong><small>Verification required</small></div><div><span>Possible misuse</span><strong>{call.assessment.misuseCue?'Review indicated':'No cue detected'}</strong>{call.assessment.misuseCue&&<small>“{call.assessment.misuseCue}”</small>}</div></div>
               <h3>Assessment evidence</h3><ul className="evidence">{call.assessment.evidence.map(value=><li key={value}>{value}</li>)}</ul>
               {links.length>0&&<p className="related"><strong>Possible related calls</strong> {links.map(displayId).join(', ')} · Verify before linking.</p>}

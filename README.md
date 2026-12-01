@@ -4,6 +4,31 @@
 
 Sentinel112 is an emergency call assessment simulation for the MakeForBelagavi submission. It turns a fictional call transcript into an urgency recommendation, supporting evidence and suggested follow-up. Possible misuse is assessed separately. Only the operator can record a dispatch decision, and dispatch is simulated.
 
+## Run the full-stack project in Visual Studio Code
+
+Open the `Sentinel112` folder and use **Terminal → New Terminal**. Install Node.js, uv and Docker with Compose support. Then run:
+
+```sh
+npm ci
+docker compose up -d --wait
+export SENTINEL_DATABASE_URL='postgresql://sentinel112:sentinel112_local@127.0.0.1:55433/sentinel112'
+npm run start:full
+```
+
+Open [the shared operator workspace](http://127.0.0.1:8013). The queue starts empty on a fresh database. Add a call in one browser tab and open a second tab to see the same queue and audit history. PostgreSQL keeps the history across application restarts. Press **Ctrl+C** to stop the application, then use `docker compose stop` to stop the database while retaining its volume.
+
+You can use an existing PostgreSQL instance by setting `SENTINEL_DATABASE_URL` to a database reserved for Sentinel112. The application creates its tables on startup. The credentials in `compose.yaml` are for local development. This workspace binds to loopback and has no operator authentication. Use synthetic or consented inputs and keep the service local.
+
+| Interface | Purpose |
+|---|---|
+| `GET /api/calls` | Read the shared queue and its revision |
+| `POST /api/calls` | Store a transcript and compute a server-side assessment |
+| `POST /api/calls/{number}/actions` | Append an operator action and optionally complete a review |
+| `WS /api/queue` | Send the initial queue and subsequent revisions to open tabs |
+| `POST /api/transcribe` | Transcribe a local audio upload and translate non-English speech into English |
+
+The full stack uses FastAPI, PostgreSQL, WebSockets, and faster-whisper. The browser reconnects if the WebSocket drops. Audio is processed locally after the model is downloaded. Choose the source language if auto-detection is unreliable. Set `SENTINEL_WHISPER_MODEL` before starting the server to use a different faster-whisper model. Review and correct generated translations before submitting the call for assessment. The offline dashboard and local server without a database remain available below.
+
 ## Run the demo in Visual Studio Code
 
 Install Visual Studio Code, Node.js (which includes npm), and uv. Open a new terminal after installing them so it can find the commands.
@@ -35,11 +60,11 @@ For an offline dashboard, open `dist/index.html` directly in a browser. Use fict
 
 - React and CSS provide the operator dashboard. esbuild produces a self-contained HTML file.
 - JavaScript assessment rules extract and display cues from simulated English transcripts. Related reports are suggested when the reported location and service agree.
-- Browser storage retains records and operator decisions on the same browser and origin.
+- PostgreSQL retains calls and operator decisions in shared mode. Offline mode retains them in browser storage on the same browser and origin.
 - Optional FastAPI and faster-whisper enable local upload of synthetic or consented audio. The first run can require internet access to download the speech model. Speech and translation quality vary by language and recording.
 - Optional browser microphone transcription depends on browser support and permissions. Browser speech services may process audio remotely.
 
-Qwen/Ollama, WebSockets, PostgreSQL, mapping, live telephony and external dispatch integration were proposed as future work. This build does not connect to emergency services or make live dispatch decisions.
+Qwen/Ollama, mapping, live telephony and external dispatch integration remain future work. This build does not connect to emergency services or make live dispatch decisions.
 
 ## Rebuild and verify
 

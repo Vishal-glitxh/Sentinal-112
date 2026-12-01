@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: sentinel112
+      POSTGRES_USER: sentinel112
+      POSTGRES_PASSWORD: sentinel112_local
+    ports:
+      - '127.0.0.1:55433:5432'
+    volumes:
+      - sentinel112_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U sentinel112 -d sentinel112']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  sentinel112_pgdata:

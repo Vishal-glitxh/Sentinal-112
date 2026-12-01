@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test assessment.test.mjs",
     "build": "node build.mjs",
-    "start": "npm run build && uv run --no-project --python 3.12 --with-requirements requirements-audio.txt python -m uvicorn server:app --host 127.0.0.1 --port 8012"
+    "start": "npm run build && uv run --no-project --python 3.12 --with-requirements requirements-audio.txt python -m uvicorn server:app --host 127.0.0.1 --port 8012",
+    "start:full": "npm run build && uv run --no-project --python 3.12 --with-requirements requirements-audio.txt python -m uvicorn server:app --host 127.0.0.1 --port 8013"
   },
   "keywords": [],
   "author": "",

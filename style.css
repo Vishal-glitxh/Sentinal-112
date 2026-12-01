@@ -137,6 +137,7 @@ main, .top-inner { width: min(1320px, calc(100% - 2 * var(--gutter))); margin-in
 .check input { min-height: 0; margin: 0; accent-color: var(--teal); }
 .audio-upload { margin-top: 12px; }
 .audio-upload input { max-width: 100%; }
+.audio-upload select { margin-bottom: 12px; }
 .empty, .eval-note { padding: 15px; color: var(--muted); line-height: 1.5; }
 .data-panel { margin-top: 20px; overflow: auto; }
 .data-panel:focus-visible { outline-offset: -4px; }
