@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+const base = process.env.SENTINEL_SAAS_TEST_URL || 'http://127.0.0.1:8017';
+const suffix = randomUUID().slice(0,8);
+const password = 'local-verification-2026';
+function client(){
+ let cookie = '';
+ return async function request(path, data){
+  const headers = cookie ? {Cookie:cookie} : {};
+  if(data!==undefined)headers['Content-Type']='application/json';
+  const response=await fetch(base+'/api/'+path,{headers,...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});
+  const session=response.headers.get('set-cookie');
+  if(session)cookie=session.split(';',1)[0];
+  return [response.status,await response.json()];
+ };
+}
+const owner=client(),operator=client(),other=client();
+assert.equal((await owner('workspace'))[0],401);
+const credentials={email:`owner-${suffix}@example.test`,password};
+assert.equal((await owner('register',{...credentials,name:'Owner test',workspace:'Verification workspace'}))[0],201);
+const [created,invite]=await owner('invite',{});
+assert.equal(created,201);
+const operatorData={email:`operator-${suffix}@example.test`,password,name:'Operator test',invite:invite.code};
+assert.equal((await operator('register',operatorData))[0],201);
+assert.equal((await other('register',{...operatorData,email:`second-${suffix}@example.test`}))[0],422);
+assert.equal((await operator('invite',{}))[0],403);
+const draft={client_id:randomUUID(),title:'Immediate collision',transcript:'A caller reports a prank, but a person is unconscious.',dropped:true};
+assert.equal((await owner('cases',{title:'Missing translation',language:'Kannada',transcript:'ಸಹಾಯ ಮಾಡಿ'}))[0],422);
+const invalidCredentials={email:credentials.email,password:'short'};
+const [validationCode,validationBody]=await owner('login',invalidCredentials);
+assert.equal(validationCode,422);
+assert.deepEqual(validationBody,{detail:'Check the entered fields and try again.'});
+const [status,result]=await owner('cases',draft);
+assert.equal(status,201);
+assert.equal((await owner('cases',draft))[1].id,result.id);
+assert.equal((await other('training',{}))[0],200);
+assert.equal((await other(`cases/${result.id}/actions`,{action:'Review closed',note:'Cross-workspace test'}))[0],404);
+const [,state]=await operator('workspace');
+assert.equal(state.cases.length,1);
+assert.equal(state.cases[0].priority,'Immediate');
+assert(state.cases[0].evidence.some(item=>item.label==='Possible misuse'));
+assert.equal((await operator(`cases/${result.id}/actions`,{action:'Callback requested',note:'Confirm exact location'}))[0],200);
+assert((await owner('workspace'))[1].audit.some(item=>item.actor==='Operator test'&&item.action==='Callback requested'));
+assert.equal((await owner('logout',{}))[0],200);
+assert.equal((await owner('workspace'))[0],401);
+assert.equal((await owner('login',credentials))[0],200);
+assert.equal((await owner('workspace'))[1].cases[0].state,'Callback pending');
+assert.equal((await owner('cases',{title:'No immediate hazard',transcript:'There is no fire and the person is not unconscious.'}))[0],201);
+assert.equal((await owner('cases',{title:'Medical emergency',transcript:'The person is not breathing.'}))[0],201);
+const checked=(await owner('workspace'))[1].cases;
+assert.equal(checked.find(item=>item.title==='No immediate hazard').priority,'Needs review');
+assert.equal(checked.find(item=>item.title==='Medical emergency').priority,'Immediate');
+console.log('Account, invitation, tenancy, retry and named audit checks passed.');

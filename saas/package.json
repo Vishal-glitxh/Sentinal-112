@@ -1,0 +1,21 @@
+{
+  "name": "sentinel112-saas",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node smoke.mjs",
+    "build": "node build.mjs",
+    "start": "npm run build && uv run --no-project --python 3.12 --with-requirements requirements.lock python -m uvicorn app:app --host 127.0.0.1 --port 8017",
+    "seed:demo": "uv run --no-project --python 3.12 --with-requirements requirements.lock python seed_demo.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

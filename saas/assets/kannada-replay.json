@@ -1,0 +1,20 @@
+{
+  "cues": [
+    {
+      "at": 0,
+      "source": "ಮುಖ್ಯ ರಸ್ತೆಯ ಬಳಿ ಅಪಘಾತವಾಗಿದೆ.",
+      "english": "There has been an accident near the main road."
+    },
+    {
+      "at": 2957,
+      "source": "ಒಬ್ಬ ವ್ಯಕ್ತಿ ಪ್ರಜ್ಞಾಹೀನರಾಗಿದ್ದಾರೆ.",
+      "english": "One person is unconscious."
+    },
+    {
+      "at": 5778,
+      "source": "ನನಗೆ ನಿಖರವಾದ ವಿಳಾಸ ಗೊತ್ತಿಲ್ಲ.",
+      "english": "I don’t know the exact address."
+    }
+  ],
+  "end": 8713
+}

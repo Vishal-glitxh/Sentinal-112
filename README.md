@@ -2,6 +2,8 @@
 
 **Intelligence that protects every call.**
 
+The current submission build is the [Sentinel112 Operations Workspace](saas/README.md). Start there for installation, the local demo login and the operator walkthrough. The rest of this README describes the earlier prototype.
+
 Sentinel112 is an emergency call assessment simulation for the MakeForBelagavi submission. It turns a fictional call transcript into an urgency recommendation, supporting evidence and suggested follow-up. Possible misuse is assessed separately. Only the operator can record a dispatch decision, and dispatch is simulated.
 
 ## Run the full-stack project in Visual Studio Code
