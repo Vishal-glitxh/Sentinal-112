@@ -165,18 +165,38 @@ function App() {
       const response = await fetch('/api/transcribe',{method:'POST',body:form});
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Transcription failed.');
-      if (data.language !== 'en' && data.original) {
-        setAudioDraft(data);
-        setTranscript(data.translation);
-        setNotice('Check and edit the English translation before assessing this call.');
-      } else {
-        const added = await add({title:'Uploaded simulated call',language:data.language,text:data.original,dropped});
-        if (added) {setCustom(false); setDropped(false); setTranscript(''); setAudioDraft(null);}
-      }
+      setAudioDraft(data);
+      setTranscript(data.language === 'en' ? data.original : data.translation);
+      setNotice(data.language === 'en'
+        ? 'Check the transcript against the audio before assessing this call.'
+        : 'Check and edit the English translation before assessing this call.');
     } catch(error) {
       setNotice(error.message + ' You can enter a simulated transcript instead.');
     } finally {
       setAudioBusy(false);
+    }
+  }
+  async function submitTranscript(event) {
+    event.preventDefault();
+    const reviewed = transcript.trim();
+    const translated = audioDraft && audioDraft.language !== 'en';
+    if (translated && audioDraft.original && !reviewed) {
+      setNotice('Enter a reviewed English translation before assessing this call.');
+      return;
+    }
+    const data = audioDraft
+      ? {
+        title:'Uploaded simulated call', language:audioDraft.language, dropped,
+        text:translated ? audioDraft.original : reviewed,
+        translation:translated ? reviewed : '',
+        generatedTranslation:Boolean(translated && reviewed === audioDraft.translation),
+      }
+      : {title:'Custom simulated call',language:'English',text:reviewed,dropped};
+    if (await add(data)) {
+      setTranscript('');
+      setDropped(false);
+      setCustom(false);
+      setAudioDraft(null);
     }
   }
   function listen() {
@@ -206,7 +226,7 @@ function App() {
       {view==='Queue' && <>
         <div className="stats">{[['Open calls',open.length],['Immediate',open.filter(c=>c.assessment.urgency==='Immediate').length],['Needs review',open.filter(c=>c.assessment.urgency==='Needs review').length],['Completed',calls.length-open.length]].map(([label,total])=><div key={label}><span>{label}</span><strong>{total}</strong></div>)}</div>
         <section className="simbar" aria-label="Call simulator"><div><strong>Call simulator</strong><span>Load a fictional scenario to demonstrate triage.</span></div><select aria-label="Scenario" value={scenario} onChange={event=>setScenario(Number(event.target.value))}>{scenarios.map((s,i)=><option key={s.title} value={i}>{s.title}</option>)}</select><button className="primary" onClick={()=>add(scenarios[scenario])}>Run scenario</button></section>
-        {custom && <form className="custom panel" onSubmit={async event=>{event.preventDefault();const data = audioDraft ? {title:'Uploaded simulated call',language:audioDraft.language,text:audioDraft.original,translation:transcript.trim(),generatedTranslation:transcript.trim()===audioDraft.translation,dropped} : {title:'Custom simulated call',language:'English',text:transcript.trim(),dropped}; if(await add(data)){setTranscript('');setDropped(false);setCustom(false);setAudioDraft(null);}}}>{audioDraft&&<p className="translation"><strong>Original audio transcript</strong><br/>{audioDraft.original}</p>}<label htmlFor="transcript">{audioDraft?'Review English translation':'Simulated English transcript'}</label><textarea id="transcript" value={transcript} onChange={event=>setTranscript(event.target.value)} maxLength={audioDraft?30000:6000} required={Boolean(audioDraft)} placeholder="Leave blank to simulate a silent call."/><div className="flex"><label className="check"><input type="checkbox" checked={dropped} onChange={event=>setDropped(event.target.checked)}/> Connection dropped</label>{Speech&&!audioDraft&&<button type="button" disabled={listening} onClick={listen}>{listening?'Listening…':'Transcribe with microphone'}</button>}<button className="primary" disabled={audioBusy || listening}>Assess call</button></div>{audioAvailable&&<div className="audio-upload"><label htmlFor="audio-language">Audio language</label><select id="audio-language" value={audioLanguage} onChange={event=>setAudioLanguage(event.target.value)} disabled={audioBusy || listening}><option value="">Auto-detect</option><option value="kn">Kannada</option><option value="hi">Hindi</option><option value="mr">Marathi</option><option value="en">English</option></select><label htmlFor="audio">Or upload a synthetic or consented audio clip</label><input id="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" onChange={uploadAudio} disabled={audioBusy || listening}/></div>}</form>}
+        {custom && <form className="custom panel" onSubmit={submitTranscript}>{audioDraft&&<p className="translation"><strong>Original audio transcript</strong><br/>{audioDraft.original}</p>}<label htmlFor="transcript">{audioDraft?(audioDraft.language==='en'?'Review audio transcript':'Review English translation'):'Simulated English transcript'}</label><textarea id="transcript" value={transcript} onChange={event=>setTranscript(event.target.value)} maxLength={audioDraft?30000:6000} required={Boolean(audioDraft?.original && audioDraft.language!=='en')} placeholder="Leave blank to simulate a silent call."/><div className="flex"><label className="check"><input type="checkbox" checked={dropped} onChange={event=>setDropped(event.target.checked)}/> Connection dropped</label>{Speech&&!audioDraft&&<button type="button" disabled={listening} onClick={listen}>{listening?'Listening…':'Transcribe with microphone'}</button>}<button className="primary" disabled={audioBusy || listening}>Assess call</button></div>{audioAvailable&&<div className="audio-upload"><label htmlFor="audio-language">Audio language</label><select id="audio-language" value={audioLanguage} onChange={event=>setAudioLanguage(event.target.value)} disabled={audioBusy || listening}><option value="">Auto-detect</option><option value="kn">Kannada</option><option value="hi">Hindi</option><option value="mr">Marathi</option><option value="en">English</option></select><label htmlFor="audio">Or upload a synthetic or consented audio clip</label><input id="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" onChange={uploadAudio} disabled={audioBusy || listening}/></div>}</form>}
         <div className="desk">
           <aside className="panel calls"><div className="panel-head"><h2>Calls</h2><select aria-label="Filter calls" value={filter} onChange={event=>{setFilter(event.target.value);setNote('');}}>{['Open','All','Completed'].map(item=><option key={item}>{item}</option>)}</select></div>
             {queue.length===0?<p className="empty">No {filter.toLowerCase()} calls.</p>:queue.map(item=><button className="call-row" key={item.id} aria-pressed={item.id===call?.id} onClick={()=>{setSelected(item.id);setNote('');}}><span className="row-meta"><span>{displayId(item)}</span><time>{clock(item.time)}</time></span><strong>{item.title}</strong><Priority value={item.assessment.urgency}/></button>)}

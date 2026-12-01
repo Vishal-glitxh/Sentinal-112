@@ -27,7 +27,7 @@ You can use an existing PostgreSQL instance by setting `SENTINEL_DATABASE_URL` t
 | `WS /api/queue` | Send the initial queue and subsequent revisions to open tabs |
 | `POST /api/transcribe` | Transcribe a local audio upload and translate non-English speech into English |
 
-The full stack uses FastAPI, PostgreSQL, WebSockets, and faster-whisper. The browser reconnects if the WebSocket drops. Audio is processed locally after the model is downloaded. Choose the source language if auto-detection is unreliable. Set `SENTINEL_WHISPER_MODEL` before starting the server to use a different faster-whisper model. Review and correct generated translations before submitting the call for assessment. The offline dashboard and local server without a database remain available below.
+The full stack uses FastAPI, PostgreSQL, WebSockets, and faster-whisper. The browser reconnects if the WebSocket drops. Audio is processed locally after the model is downloaded. Choose the source language if auto-detection is unreliable. Set `SENTINEL_WHISPER_MODEL` before starting the server to use a different faster-whisper model. Review and correct uploaded transcripts or generated translations before submitting the call for assessment. The offline dashboard and local server without a database remain available below.
 
 ## Run the demo in Visual Studio Code
 
@@ -65,6 +65,16 @@ For an offline dashboard, open `dist/index.html` directly in a browser. Use fict
 - Optional browser microphone transcription depends on browser support and permissions. Browser speech services may process audio remotely.
 
 Qwen/Ollama, mapping, live telephony and external dispatch integration remain future work. This build does not connect to emergency services or make live dispatch decisions.
+
+## Evaluate multilingual audio
+
+Start the server, then run the synthetic smoke check on macOS:
+
+```sh
+python3 evaluate_audio.py --synthesize
+```
+
+The script tests each recording with auto-detection and with a language hint. It reports source word and character error rates, English reference word error, latency, and whether assessment preserved the expected priority. English word error measures agreement with one reference wording. Use `--strict` to fail on a missed priority, or provide your own manifest and matching WAV files via `--cases` and `--audio-dir`. The bundled Marathi smoke case uses a Hindi voice as a pronunciation proxy. Use a Marathi speaker for validation.
 
 ## Rebuild and verify
 

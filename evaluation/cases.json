@@ -1,0 +1,27 @@
+[
+  {
+    "id": "kn-road-accident",
+    "language": "kn",
+    "mac_voice": "Soumya",
+    "source": "ಮುಖ್ಯ ರಸ್ತೆಯ ಬಳಿ ಅಪಘಾತವಾಗಿದೆ. ಒಬ್ಬ ವ್ಯಕ್ತಿ ಪ್ರಜ್ಞಾಹೀನರಾಗಿದ್ದಾರೆ.",
+    "english": "There has been an accident near the main road. One person is unconscious.",
+    "priority": "Immediate"
+  },
+  {
+    "id": "hi-road-accident",
+    "language": "hi",
+    "mac_voice": "Lekha",
+    "source": "सड़क पर दुर्घटना हुई है। एक व्यक्ति बेहोश है। कृपया एम्बुलेंस भेजिए।",
+    "english": "There has been a road accident. One person is unconscious. Please send an ambulance.",
+    "priority": "Immediate"
+  },
+  {
+    "id": "mr-house-fire",
+    "language": "mr",
+    "mac_voice": "Lekha",
+    "proxy": true,
+    "source": "घराला आग लागली आहे. घरात एक माणूस अडकला आहे.",
+    "english": "The house is on fire. A person is trapped inside the house.",
+    "priority": "Immediate"
+  }
+]
