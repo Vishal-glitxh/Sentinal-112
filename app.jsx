@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import scenarios from './scenarios.json';
 import {assess, relatedCalls} from './assessment.mjs';
+import LiveIntake from './LiveIntake.jsx';
 import './style.css';
 
 const KEY = 'sentinel112-impactx-v1';
@@ -215,14 +216,15 @@ function App() {
   return <>
     <header className="top"><div className="top-inner">
       <div className="brand"><Shield/><div><strong>Sentinel112</strong><span>Team ImpactX</span></div></div>
-      <nav aria-label="Workspace">{['Queue','Audit log','Evaluation'].map(tab=><button key={tab} aria-current={view===tab?'page':undefined} onClick={()=>setView(tab)}>{tab}</button>)}</nav>
+      <nav aria-label="Workspace">{['Queue','Live intake','Audit log','Evaluation'].map(tab=><button key={tab} aria-current={view===tab?'page':undefined} onClick={()=>setView(tab)}>{tab}</button>)}</nav>
       <span className="simulation"><i/> Simulation</span>
     </div></header>
     <main>
-      <div className="heading"><div><h1>{view==='Queue'?'Emergency call queue':view}</h1><p>{view==='Queue'?'Review call evidence and record the next operator action.':view==='Audit log'?(mode === 'shared' ? 'Operator actions stored in the shared audit log.' : 'Operator actions recorded in this browser.'):'Rule-based assessment checked against eight predefined scenarios.'}</p></div>
+      <div className="heading"><div><h1>{view==='Queue'?'Emergency call queue':view}</h1><p>{view==='Queue'?'Review call evidence and record the next operator action.':view==='Audit log'?(mode === 'shared' ? 'Operator actions stored in the shared audit log.' : 'Operator actions recorded in this browser.'):view==='Live intake'?'Capture a call and review the assessment before saving it.':'Rule-based assessment checked against eight predefined scenarios.'}</p></div>
         {view==='Queue' && <button className="primary" onClick={()=>{setCustom(!custom);setNotice('');}} aria-expanded={custom}>{custom?'Close input':'+ Custom call'}</button>}
       </div>
       <div className="notice" role="status">{mode === 'shared' && !connected ? 'Reconnecting to the shared queue. Updates may be delayed. ' : ''}{notice}</div>
+      <LiveIntake hidden={view!=='Live intake'} onSave={add}/>
       {view==='Queue' && <>
         <div className="stats">{[['Open calls',open.length],['Immediate',open.filter(c=>c.assessment.urgency==='Immediate').length],['Needs review',open.filter(c=>c.assessment.urgency==='Needs review').length],['Completed',calls.length-open.length]].map(([label,total])=><div key={label}><span>{label}</span><strong>{total}</strong></div>)}</div>
         <section className="simbar" aria-label="Call simulator"><div><strong>Call simulator</strong><span>Load a fictional scenario to demonstrate triage.</span></div><select aria-label="Scenario" value={scenario} onChange={event=>setScenario(Number(event.target.value))}>{scenarios.map((s,i)=><option key={s.title} value={i}>{s.title}</option>)}</select><button className="primary" onClick={()=>add(scenarios[scenario])}>Run scenario</button></section>

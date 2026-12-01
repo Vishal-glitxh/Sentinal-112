@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Literal
+from uuid import UUID
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -29,6 +30,7 @@ app = FastAPI(title="Sentinel112", lifespan=lifespan)
 
 
 class CallInput(BaseModel):
+    intakeId: UUID | None = None
     title: str = Field(min_length=1, max_length=100)
     language: str = Field(min_length=1, max_length=40)
     text: str = Field(max_length=30000)
@@ -77,7 +79,7 @@ def calls():
 
 @app.post("/api/calls", status_code=201)
 def create_call(call: CallInput):
-    return {"id": database_operation(storage.create_call, call.model_dump())}
+    return {"id": database_operation(storage.create_call, call.model_dump(mode="json"))}
 
 
 @app.post("/api/calls/{number}/actions")

@@ -1,6 +1,6 @@
 import {build} from 'esbuild';
 import {mkdir,writeFile} from 'node:fs/promises';
-const result = await build({entryPoints:['app.jsx'],outdir:'dist',bundle:true,minify:true,write:false,define:{'process.env.NODE_ENV':'"production"'}});
+const result = await build({entryPoints:['app.jsx'],outdir:'dist',bundle:true,minify:true,write:false,loader:{'.m4a':'dataurl'},define:{'process.env.NODE_ENV':'"production"'}});
 const javascript = result.outputFiles.find(file => file.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');
 const css = result.outputFiles.find(file => file.path.endsWith('.css')).text;
 await mkdir('dist',{recursive:true});

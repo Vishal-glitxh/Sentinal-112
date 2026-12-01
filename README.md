@@ -29,6 +29,20 @@ You can use an existing PostgreSQL instance by setting `SENTINEL_DATABASE_URL` t
 
 The full stack uses FastAPI, PostgreSQL, WebSockets, and faster-whisper. The browser reconnects if the WebSocket drops. Audio is processed locally after the model is downloaded. Choose the source language if auto-detection is unreliable. Set `SENTINEL_WHISPER_MODEL` before starting the server to use a different faster-whisper model. Review and correct uploaded transcripts or generated translations before submitting the call for assessment. The offline dashboard and local server without a database remain available below.
 
+## Live operator workflow
+
+Open **Live intake → Play Kannada call** to hear a synthetic recording with timed Kannada and English captions. The provisional assessment changes as new evidence arrives. The replay ends with a dropped connection and an unverified location. Review the captions and select **Save to queue**, then record a callback or simulated dispatch from the selected call. Other workspaces receive the saved call and subsequent operator actions.
+
+**Start microphone (English)** uses browser speech recognition when available and shows provisional assessment from confirmed speech. **Start typed intake** works without microphone support. You can end either intake or mark the connection dropped. The current transcript stays in the tab across a reload until it is saved. A retried save of the same live draft returns its existing call ID.
+
+The replay captions are scripted. Live microphone recognition is English-only and may use the browser vendor's speech service. Use synthetic inputs. The reviewed upload workflow supports additional languages.
+
+To verify the live workflow, point the browser test at a server using an empty verification database:
+
+```sh
+SENTINEL_TEST_URL=http://127.0.0.1:8014 node live-intake-test.mjs
+```
+
 ## Run the demo in Visual Studio Code
 
 Install Visual Studio Code, Node.js (which includes npm), and uv. Open a new terminal after installing them so it can find the commands.

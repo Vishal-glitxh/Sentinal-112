@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS calls (
     created_ms bigint NOT NULL DEFAULT (extract(epoch FROM clock_timestamp()) * 1000)::bigint,
     completed boolean NOT NULL DEFAULT false
 );
+ALTER TABLE calls ADD COLUMN IF NOT EXISTS intake_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS calls_intake_id ON calls(intake_id);
 CREATE TABLE IF NOT EXISTS operator_actions (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     call_number integer NOT NULL REFERENCES calls(number),
@@ -61,13 +63,19 @@ def snapshot(after=-1):
 
 
 def create_call(data):
+    intake_id = data.pop("intakeId", None)
     data["assessment"] = assess(data["translation"] or data["text"], data["dropped"])
     with connect() as db:
-        number = db.execute(
-            "INSERT INTO calls (payload) VALUES (%s) RETURNING number", (Jsonb(data),)
-        ).fetchone()[0]
+        created = db.execute(
+            "INSERT INTO calls (payload, intake_id) VALUES (%s, %s) "
+            "ON CONFLICT (intake_id) DO NOTHING RETURNING number",
+            (Jsonb(data), intake_id),
+        ).fetchone()
+        if not created:
+            existing = db.execute("SELECT number FROM calls WHERE intake_id = %s", (intake_id,)).fetchone()
+            return str(existing[0])
         db.execute("UPDATE queue_revision SET revision = revision + 1")
-    return str(number)
+    return str(created[0])
 
 
 def add_action(number, kind, note):
