@@ -35,8 +35,9 @@ The demo includes three fictional cases. If you set up a fresh database, run `np
 
 1. In **Intake**, enter a transcript, play the synthetic Kannada recording, use a supported browser's English microphone recognition, or upload a synthetic or consented recording.
 2. Review the transcript and, for non-English audio, the English translation. Confirm the location where available, mark a dropped connection if applicable, and create the case.
-3. In the queue, review the urgency and evidence. Record a callback, simulated dispatch, or closure with a rationale. The audit entry identifies the signed-in operator. Other operators in the same workspace see saved changes.
-4. Use the **Audit trail** for the most recent 200 events. The underlying database retains all entries.
+3. Use **Mine** or **Unassigned** to find cases. Claim an unassigned case or hand one you own to another operator. Workspace owners can assign or unassign active cases. Assignment changes are audited and shared with open workspaces.
+4. In the queue, review the urgency and evidence. Record a callback, simulated dispatch, or closure with a rationale. The audit entry identifies the signed-in operator. Other operators in the same workspace see saved changes.
+5. Use the **Audit trail** for the most recent 200 events. The underlying database retains all entries.
 
 Faster-whisper runs on the server. The first upload may download the configured model. Set `SENTINEL_WHISPER_MODEL` to change it. The Kannada replay uses human-written captions. Browser microphone recognition may use a browser service, and model-generated translations require review.
 
@@ -46,6 +47,6 @@ Present the Operations Workspace as a working training prototype. A quick walkth
 
 ## Verification and deployment
 
-Run `npm run build` to regenerate the browser bundle. Node and Python dependencies are pinned in `package-lock.json` and `requirements.lock`. Run `npm test` against the running local server to verify account and workspace isolation, one-time invitations, and audited decisions. The test creates synthetic workspaces and operators.
+Run `npm run build` to regenerate the browser bundle. Node and Python dependencies are pinned in `package-lock.json` and `requirements.lock`. Run `npm test` against the running local server to verify account and workspace isolation, one-time invitations, concurrent case claims, handoffs, and audited decisions. The test creates synthetic workspaces and operators.
 
 This is a local training application. Before public deployment, add HTTPS, enable secure cookies with `SENTINEL_SECURE_COOKIE=1`, and add sign-in abuse protection, account recovery, retention and backup policies. Emergency dispatch, billing and native-language performance validation are outside this release.

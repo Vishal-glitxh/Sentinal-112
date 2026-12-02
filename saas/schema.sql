@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS cases (
     priority text NOT NULL, evidence jsonb NOT NULL, dropped boolean NOT NULL,
     state text NOT NULL DEFAULT 'Open', created timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS assignee uuid REFERENCES operators(id);
 CREATE INDEX IF NOT EXISTS workspace_cases ON cases(workspace, created DESC);
 CREATE TABLE IF NOT EXISTS audit (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, workspace uuid NOT NULL REFERENCES workspaces(id),

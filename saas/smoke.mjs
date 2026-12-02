@@ -46,6 +46,25 @@ assert.equal((await owner('logout',{}))[0],200);
 assert.equal((await owner('workspace'))[0],401);
 assert.equal((await owner('login',credentials))[0],200);
 assert.equal((await owner('workspace'))[1].cases[0].state,'Callback pending');
+const ownerId=(await owner('session'))[1].operator.id;
+const operatorId=(await operator('session'))[1].operator.id;
+const outsideId=(await other('session'))[1].operator.id;
+const assignmentPath=`cases/${result.id}/assignment`;
+assert.equal((await other(assignmentPath,{expected:null,assignee:outsideId}))[0],404);
+const race=await Promise.all([owner(assignmentPath,{expected:null,assignee:ownerId}),operator(assignmentPath,{expected:null,assignee:operatorId})]);
+assert.deepEqual(race.map(([code])=>code).sort(),[200,409]);
+let assigned=(await owner('workspace'))[1].cases.find(item=>item.id===result.id);
+assert.equal((await owner(assignmentPath,{expected:assigned.assignee,assignee:outsideId}))[0],422);
+if(assigned.assignee===operatorId){
+ await operator(assignmentPath,{expected:operatorId,assignee:ownerId});
+ assigned=(await owner('workspace'))[1].cases.find(item=>item.id===result.id);
+}
+assert.equal(assigned.assignee,ownerId);
+assert.equal((await operator(`cases/${result.id}/actions`,{action:'Review closed',note:'Case owned by someone else'}))[0],403);
+assert.equal((await owner(assignmentPath,{expected:ownerId,assignee:operatorId}))[0],200);
+assert.equal((await operator(`cases/${result.id}/actions`,{action:'Review closed',note:'Callback verification complete'}))[0],200);
+assert.equal((await owner(assignmentPath,{expected:operatorId,assignee:null}))[0],409);
+assert((await owner('workspace'))[1].audit.some(item=>item.action==='Case handed off'&&item.note==='Assigned to Operator test.'));
 assert.equal((await owner('cases',{title:'No immediate hazard',transcript:'There is no fire and the person is not unconscious.'}))[0],201);
 assert.equal((await owner('cases',{title:'Medical emergency',transcript:'The person is not breathing.'}))[0],201);
 const checked=(await owner('workspace'))[1].cases;

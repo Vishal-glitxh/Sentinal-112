@@ -12,3 +12,12 @@
 @media(max-width:390px){.page-heading{flex-wrap:wrap}.case-title{flex-wrap:wrap}.case-meta{grid-template-columns:1fr}.fields{grid-template-columns:1fr}}
 
 .audio-form summary{color:var(--accent);font-weight:650;cursor:pointer}.audio-form .fields{margin-top:8px}
+
+.case-row-meta small { text-align: right; overflow-wrap: anywhere; }
+.assignment { display: grid; justify-items: start; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.assignment details { width: 100%; }
+.assignment summary { color: var(--accent); cursor: pointer; padding-block: 7px; font-size: .875rem; font-weight: 650; }
+.assignment form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.assignment form label { min-width: min(190px, 100%); }
+.assignment p { margin: 0; }
+.decision-locked { margin-top: 14px; }

@@ -144,9 +144,19 @@ function Intake({onSave,hidden,operatorId}){
   <aside className="panel intake-guide"><h2>Assessment preview</h2><Priority value={previewPriority(draft.language==='English'?draft.transcript:draft.translation)}/><p>Verify the transcript, location and suggested urgency before recording an operator decision.</p><dl><dt>Location</dt><dd>{draft.location||'Still to verify'}</dd><dt>Connection</dt><dd>{draft.dropped?'Dropped':'No disconnect recorded'}</dd><dt>Source</dt><dd>{draft.source}</dd></dl></aside>
  </section>;
 }
-function CaseDetail({incident,audit,onDecision}){
+function CaseDetail({incident,audit,onDecision,onAssign,operator,members,loadMembers}){
  const [note,setNote]=useState(''),[action,setAction]=useState('Callback requested'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const events=audit.filter(item=>item.subject===incident.id);
+ const [target,setTarget]=useState(null),[assigning,setAssigning]=useState(false),[assignmentError,setAssignmentError]=useState('');
+ const available=incident.state!=='Closed';
+ const canManage=operator.role==='Owner'||incident.assignee===operator.id;
+ const canDecide=!incident.assignee||canManage;
+ async function assign(assignee){
+  setAssigning(true);setAssignmentError('');
+  try{await onAssign(incident.id,{assignee,expected:incident.assignee});setTarget(null);}
+  catch(err){setAssignmentError(err.message);}
+  finally{setAssigning(false);}
+ }
  async function submit(event){
   event.preventDefault();setBusy(true);setError('');
   try{await onDecision(incident.id,{action,note});setNote('');}catch(err){setError(err.message);}finally{setBusy(false);}
@@ -154,11 +164,27 @@ function CaseDetail({incident,audit,onDecision}){
  return <section className="panel detail" aria-label="Selected case">
   <header className="panel-head case-title"><div><code>{formatId(incident.number)}</code><h2>{incident.title}</h2></div><Priority value={incident.priority}/></header>
   <div className="detail-body">
-   <dl className="case-meta"><div><dt>Connection</dt><dd>{incident.dropped?'Dropped':'No disconnect recorded'}</dd></div><div><dt>Reported location</dt><dd>{incident.location||'Unverified'}</dd></div><div><dt>Status</dt><dd>{incident.state}</dd></div></dl>
+   <dl className="case-meta"><div><dt>Connection</dt><dd>{incident.dropped?'Dropped':'No disconnect recorded'}</dd></div><div><dt>Reported location</dt><dd>{incident.location||'Unverified'}</dd></div><div><dt>Status</dt><dd>{incident.state}</dd></div><div><dt>Assignee</dt><dd>{incident.assignee_name||'Unassigned'}</dd></div></dl>
+   {available&&(!incident.assignee||canManage)&&<div className="assignment">
+    {!incident.assignee&&<button disabled={assigning} onClick={()=>assign(operator.id)}>Claim case</button>}
+    {canManage&&<details onToggle={event=>{if(event.currentTarget.open)loadMembers();}}>
+     <summary>{incident.assignee?'Hand off or unassign':'Assign to an operator'}</summary>
+     <form onSubmit={event=>{event.preventDefault();if(target!==null)assign(target||null);}}>
+      <label>New assignee<select value={target??'choose'} onChange={event=>setTarget(event.target.value)} disabled={assigning}>
+       <option value="choose" disabled>Select an operator</option>
+       {incident.assignee&&<option value="">Unassigned</option>}
+       {members.filter(member=>member.id!==incident.assignee).map(member=><option key={member.id} value={member.id}>{member.name}</option>)}
+      </select></label>
+      <button disabled={assigning||target===null}>Save assignment</button>
+     </form>
+    </details>}
+   </div>}
+   {assignmentError&&<p className="error decision-locked" role="alert">{assignmentError}</p>}
    <section className="case-section"><h3>Caller transcript</h3><blockquote>{incident.transcript||'No speech captured.'}</blockquote>{incident.translation&&<><h3>English translation</h3><blockquote>{incident.translation}</blockquote></>}</section>
    <section className="case-section"><h3>Assessment evidence</h3>{incident.evidence.length?<ul className="evidence">{incident.evidence.map(item=><li key={item.label}><Icon name="wave" size={16}/><span><strong>{item.label}</strong> “{item.quote}”</span></li>)}</ul>:<p>Insufficient evidence to establish urgency. Verify with the caller.</p>}</section>
    {incident.dropped&&<div className="follow"><strong>Follow-up</strong><p>Review callback options and confirm the exact location.</p></div>}
-   {incident.state!=='Closed'&&<form className="decision" onSubmit={submit}><h3>Operator decision</h3>{error&&<p className="error" role="alert">{error}</p>}<label>Action<select value={action} onChange={event=>setAction(event.target.value)}>{['Callback requested','Simulated dispatch authorised','Review closed'].map(value=><option key={value}>{value}</option>)}</select></label><label>Decision note<textarea rows={2} required minLength={3} maxLength={1000} value={note} onChange={event=>setNote(event.target.value)} placeholder="Document the reason for this action."/></label><button className="primary" disabled={busy}>Record decision</button></form>}
+   {available&&!canDecide&&<p className="notice decision-locked">This case is assigned to {incident.assignee_name}. The assignee or a workspace owner can record a decision.</p>}
+   {available&&canDecide&&<form className="decision" onSubmit={submit}><h3>Operator decision</h3>{error&&<p className="error" role="alert">{error}</p>}<label>Action<select value={action} onChange={event=>setAction(event.target.value)}>{['Callback requested','Simulated dispatch authorised','Review closed'].map(value=><option key={value}>{value}</option>)}</select></label><label>Decision note<textarea rows={2} required minLength={3} maxLength={1000} value={note} onChange={event=>setNote(event.target.value)} placeholder="Document the reason for this action."/></label><button className="primary" disabled={busy}>Record decision</button></form>}
    <section className="case-section"><h3>Activity</h3><ol className="history">{events.map(event=><li key={event.id}><strong>{event.action}</strong><small>{event.actor} · {clock(event.created)}</small>{event.note&&<p>{event.note}</p>}</li>)}</ol></section>
   </div>
  </section>;
@@ -180,9 +206,14 @@ function Workspace({operator,onLogout}){
   connect();
   return ()=>{stopped=true;clearTimeout(retry);connection?.close();};
  },[]);
- useEffect(()=>{if(view==='Team')api('team').then(setMembers).catch(err=>setError(err.message));},[view]);
+ function loadMembers(){api('team').then(setMembers).catch(err=>setError(err.message));}
+ useEffect(()=>{if(view==='Team')loadMembers();},[view]);
  const active=data.cases.filter(item=>item.state!=='Closed');
- const filtered=data.cases.filter(item=>(filter==='All'||(filter==='Closed'?item.state==='Closed':item.state!=='Closed'))&&[item.title,item.location,formatId(item.number)].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>rank[a.priority]-rank[b.priority]);
+ const search=query.trim().toLowerCase();
+ const matching=filter==='All'?data.cases:filter==='Closed'?data.cases.filter(item=>item.state==='Closed')
+  :active.filter(item=>filter==='Active'||(filter==='Mine'?item.assignee===operator.id:!item.assignee));
+ const filtered=matching.filter(item=>[item.title,item.location,item.assignee_name,formatId(item.number)].join(' ').toLowerCase().includes(search))
+  .sort((a,b)=>rank[a.priority]-rank[b.priority]);
  const incident=filtered.find(item=>item.id===selected)||filtered[0];
  function navigate(next){setError('');setView(next);}
  return <div className="shell">
@@ -197,11 +228,12 @@ function Workspace({operator,onLogout}){
    {view==='Queue'&&<>
     <div className="metrics"><div><span>Active cases</span><strong>{active.length}</strong></div><div><span>Immediate</span><strong className="critical">{active.filter(item=>item.priority==='Immediate').length}</strong></div><div><span>Callback pending</span><strong>{active.filter(item=>item.state==='Callback pending').length}</strong></div><div><span>Closed</span><strong>{data.cases.length-active.length}</strong></div></div>
     <div className="desk">
-     <section className="panel case-list" aria-label="Cases"><header className="panel-head"><h2>Cases</h2><select aria-label="Filter cases" value={filter} onChange={e=>setFilter(e.target.value)}>{['Active','Closed','All'].map(x=><option key={x}>{x}</option>)}</select></header>
+     <section className="panel case-list" aria-label="Cases"><header className="panel-head"><h2>Cases</h2><select aria-label="Filter cases" value={filter} onChange={e=>setFilter(e.target.value)}>{['Active','Mine','Unassigned','Closed','All'].map(x=><option key={x}>{x}</option>)}</select></header>
       <div className="search"><Icon name="search" size={17}/><input aria-label="Search cases" placeholder="Search cases" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      {!filtered.length?<p className="empty">{loaded?'No cases match this view.':'Loading cases…'}</p>:filtered.map(item=><button key={item.id} className="case-row" aria-pressed={item.id===incident?.id} onClick={()=>setSelected(item.id)}><span className="case-row-meta"><code>{formatId(item.number)}</code><time>{clock(item.created)}</time></span><strong>{item.title}</strong><span className="case-row-meta"><Priority value={item.priority}/><small>{item.state}</small></span></button>)}
+      {!filtered.length?<p className="empty">{loaded?'No cases match this view.':'Loading cases…'}</p>:filtered.map(item=><button key={item.id} className="case-row" aria-pressed={item.id===incident?.id} onClick={()=>setSelected(item.id)}><span className="case-row-meta"><code>{formatId(item.number)}</code><time>{clock(item.created)}</time></span><strong>{item.title}</strong><span className="case-row-meta"><Priority value={item.priority}/><small>{item.state} · {item.assignee_name||'Unassigned'}</small></span></button>)}
      </section>
-     {incident?<CaseDetail key={incident.id} incident={incident} audit={data.audit} onDecision={async(id,payload)=>{await api('cases/'+id+'/actions',payload);refresh().catch(err=>setError(err.message));}}/>:<section className="panel empty">Select a case to review its transcript and operator decisions.</section>}
+     {incident?<CaseDetail key={incident.id} incident={incident} audit={data.audit} operator={operator} members={members} loadMembers={loadMembers}
+      onAssign={async(id,payload)=>{try{await api('cases/'+id+'/assignment',payload);}finally{refresh().catch(err=>setError(err.message));}}} onDecision={async(id,payload)=>{await api('cases/'+id+'/actions',payload);refresh().catch(err=>setError(err.message));}}/>:<section className="panel empty">Select a case to review its transcript and operator decisions.</section>}
     </div>
    </>}
    <Intake operatorId={operator.id} hidden={view!=='Intake'} onSave={async payload=>{const result=await api('cases',payload);setSelected(result.id);setFilter('Active');setQuery('');navigate('Queue');refresh().catch(err=>setError(err.message));}}/>

@@ -95,6 +95,11 @@ class Decision(BaseModel):
     note: str = Field(min_length=3, max_length=1000)
 
 
+class Assignment(BaseModel):
+    assignee: UUID | None
+    expected: UUID | None
+
+
 def token_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -274,7 +279,11 @@ def workspace_state(db, actor, after=-1):
     state = db.execute("SELECT revision FROM workspaces WHERE id=%s AND revision>%s", (workspace,after)).fetchone()
     if not state:
         return None
-    state["cases"] = db.execute("SELECT * FROM cases WHERE workspace=%s ORDER BY created DESC, number DESC", (workspace,)).fetchall()
+    state["cases"] = db.execute(
+        """SELECT c.*, o.name AS assignee_name FROM cases c
+        LEFT JOIN operators o ON o.id=c.assignee AND o.workspace=c.workspace
+        WHERE c.workspace=%s ORDER BY c.created DESC, c.number DESC""", (workspace,)
+    ).fetchall()
     state["audit"] = db.execute(
         """SELECT a.id,a.subject,a.action,a.note,a.created,o.name AS actor,c.number
         FROM audit a JOIN operators o ON o.id=a.actor JOIN cases c ON c.id=a.subject
@@ -306,18 +315,57 @@ def audio_upload(request: Request, file: UploadFile = File(...),
     return transcribe(file, language)
 
 
+@app.post("/api/cases/{incident}/assignment")
+def assign_case(request: Request, incident: UUID, data: Assignment):
+    with connect() as db:
+        actor = require(db, request)
+        workspace = actor["workspace"]
+        case = db.execute(
+            "SELECT state,assignee FROM cases WHERE id=%s AND workspace=%s FOR UPDATE",
+            (incident, workspace)
+        ).fetchone()
+        if not case:
+            raise HTTPException(404, "Case not found.")
+        if case["state"] == "Closed":
+            raise HTTPException(409, "Closed cases cannot be reassigned.")
+        current = case["assignee"]
+        if current != data.expected:
+            raise HTTPException(409, "Assignment changed. Review the current assignee and try again.")
+        can_claim = current is None and data.assignee == actor["id"]
+        if actor["role"] != "Owner" and current != actor["id"] and not can_claim:
+            raise HTTPException(403, "Only the assignee or an owner can hand off this case.")
+        if current == data.assignee:
+            return {"ready": True}
+        note = "Returned to the unassigned queue."
+        action = "Case unassigned"
+        if data.assignee:
+            member = db.execute("SELECT name FROM operators WHERE id=%s AND workspace=%s",
+                                (data.assignee, workspace)).fetchone()
+            if not member:
+                raise HTTPException(422, "Select an operator in this workspace.")
+            note = f"Assigned to {member['name']}."
+            action = "Case handed off" if current else "Case assigned"
+        db.execute("UPDATE cases SET assignee=%s WHERE id=%s", (data.assignee, incident))
+        db.execute("INSERT INTO audit(workspace,subject,actor,action,note) VALUES (%s,%s,%s,%s,%s)",
+                   (workspace, incident, actor["id"], action, note))
+        advance(db, workspace)
+    return {"ready": True}
+
+
 @app.post("/api/cases/{incident}/actions")
 def decision(request: Request, incident: UUID, data: Decision):
     if len(data.note.strip()) < 3:
         raise HTTPException(422, "Record the reason for this decision.")
     with connect() as db:
         actor = require(db, request)
-        case = db.execute("SELECT state FROM cases WHERE id=%s AND workspace=%s FOR UPDATE",
+        case = db.execute("SELECT state,assignee FROM cases WHERE id=%s AND workspace=%s FOR UPDATE",
                           (incident, actor["workspace"])).fetchone()
         if not case:
             raise HTTPException(404, "Case not found.")
         if case["state"] == "Closed":
             raise HTTPException(409, "This case is already closed.")
+        if case["assignee"] and case["assignee"] != actor["id"] and actor["role"] != "Owner":
+            raise HTTPException(403, "Only the assignee or a workspace owner can record this decision.")
         state = {"Review closed": "Closed", "Callback requested": "Callback pending",
                  "Simulated dispatch authorised": "Dispatch authorised"}[data.action]
         db.execute("UPDATE cases SET state=%s WHERE id=%s", (state, incident))
